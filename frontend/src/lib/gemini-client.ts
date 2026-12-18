@@ -11,7 +11,7 @@ export interface SnapPlanResult {
 }
 
 const GEMINI_KEY_STORAGE = "lifeos_gemini_api_key";
-const GEMINI_MODEL = "gemini-2.0-flash";
+const GEMINI_MODEL = "gemini-flash-latest";
 
 export function getSavedGeminiKey(): string {
   if (typeof window === "undefined") return "";
