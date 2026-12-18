@@ -72,6 +72,65 @@ function parseJsonResponse(raw: string): SnapPlanResult | null {
   }
 }
 
+export async function chatWithGemini(
+  prompt: string,
+  context: Record<string, unknown>
+): Promise<{ reply: string | null; source: "gemini-direct" | "none"; error?: string }> {
+  const apiKey = getSavedGeminiKey().trim();
+  if (!apiKey) {
+    return { reply: null, source: "none" };
+  }
+
+  try {
+    const systemPrompt = [
+      "You are LifeAI, a concise, helpful personal operating system assistant inside LifeOS.",
+      "Use the user's real workspace context JSON below to give practical, grounded answers.",
+      "Never invent tasks, events, or transactions that are not in the context.",
+      "",
+      `USER_CONTEXT:\n${JSON.stringify(context, null, 2)}`,
+    ].join("\n");
+
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+        }),
+      }
+    );
+
+    if (!resp.ok) {
+      const errBody = await resp.text();
+      return {
+        reply: null,
+        source: "gemini-direct",
+        error: `Gemini API error (${resp.status}). ${errBody.slice(0, 140)}`,
+      };
+    }
+
+    const data = await resp.json();
+    const reply =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p: { text?: string }) => p.text || "")
+        .join("\n")
+        .trim() || "";
+
+    return {
+      reply: reply || "I didn't receive a response from Gemini. Please try again.",
+      source: "gemini-direct",
+    };
+  } catch (err) {
+    return {
+      reply: null,
+      source: "gemini-direct",
+      error: err instanceof Error ? err.message : "Network error calling Gemini API.",
+    };
+  }
+}
+
 export async function extractEventFromImage(file: File): Promise<{
   result: SnapPlanResult | null;
   source: "backend" | "gemini-direct" | "none";
