@@ -104,9 +104,6 @@ export default function SnapPlanPage() {
 
   const missingFields = [
     !date && "date",
-    !startTime && "start time",
-    !endTime && "end time",
-    !location && "location",
   ].filter(Boolean) as string[];
 
   const conflict = date && startTime
@@ -115,15 +112,15 @@ export default function SnapPlanPage() {
 
   const handleApprove = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !date || !startTime || !endTime) {
-      notify("Please fill in title, date, start time, and end time before approving.");
+    if (!title.trim() || !date) {
+      notify("Please fill in title and date before approving.");
       return;
     }
     addEvent({
       title: title.trim(),
       date,
-      startTime,
-      endTime,
+      startTime: startTime || "All day",
+      endTime: endTime || "",
       location: location.trim() || undefined,
       description: description.trim() || undefined,
       category,
@@ -325,12 +322,12 @@ export default function SnapPlanPage() {
                   <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium">Start *</label>
-                  <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                  <label className="mb-1 block text-xs font-medium">Start</label>
+                  <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium">End *</label>
-                  <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+                  <label className="mb-1 block text-xs font-medium">End</label>
+                  <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">

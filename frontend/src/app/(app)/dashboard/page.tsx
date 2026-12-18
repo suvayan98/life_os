@@ -223,7 +223,7 @@ export default function DashboardPage() {
                 <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
                   <Clock className="h-3 w-3" />
                   <span>
-                    {formatRelativeDate(evt.date)} · {evt.startTime}–{evt.endTime}
+                    {formatRelativeDate(evt.date)} · {evt.endTime ? `${evt.startTime}–${evt.endTime}` : evt.startTime}
                   </span>
                 </div>
                 {evt.location && (
