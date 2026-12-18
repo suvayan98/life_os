@@ -10,12 +10,12 @@ const currentMonth = new Date().toISOString().slice(0, 7);
 
 export const INITIAL_LIFEOS_STATE: LifeOSState = {
   user: {
-    id: "usr_demo_01",
-    fullName: "Alex Rivera",
-    email: "alex.rivera@lifeos.app",
-    role: "Product Designer & Founder",
+    id: "usr_local",
+    fullName: "Guest",
+    email: "",
+    role: "Local Workspace",
     currency: "USD",
-    timezone: "America/New_York",
+    timezone: "UTC",
     aiTrainingConsent: false,
   },
   tasks: [

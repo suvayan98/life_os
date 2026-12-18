@@ -73,11 +73,8 @@ export default function LandingPage() {
               <Sun className="h-4 w-4 dark:hidden" />
               <Moon className="hidden h-4 w-4 dark:block" />
             </Button>
-            <Link href="/login">
-              <Button variant="ghost" size="sm">Sign in</Button>
-            </Link>
             <Link href="/dashboard">
-              <Button size="sm">Get Started</Button>
+              <Button size="sm">Open LifeOS</Button>
             </Link>
           </div>
         </div>
@@ -96,14 +93,9 @@ export default function LandingPage() {
             One intelligent space to organize your tasks, money, schedule, and everyday life.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/signup">
-              <Button size="lg">
-                Get Started <ArrowRight className="h-4 w-4" />
-              </Button>
-            </Link>
             <Link href="/dashboard">
-              <Button variant="outline" size="lg">
-                Explore LifeOS
+              <Button size="lg">
+                Open LifeOS <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
           </div>
@@ -362,7 +354,7 @@ export default function LandingPage() {
                     ))}
                   </ul>
                 </div>
-                <Link href="/signup" className="mt-6">
+                <Link href="/dashboard" className="mt-6">
                   <Button variant={plan.highlighted ? "primary" : "outline"} className="w-full">
                     {plan.cta}
                   </Button>
@@ -414,7 +406,6 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-5">
             <Link href="/dashboard" className="hover:text-foreground">Dashboard</Link>
-            <Link href="/login" className="hover:text-foreground">Sign in</Link>
             <a href="#security" className="hover:text-foreground">Privacy</a>
           </div>
         </div>
