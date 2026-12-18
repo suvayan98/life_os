@@ -19,7 +19,7 @@ import type {
 } from "./types";
 import { generateId } from "./utils";
 
-const STORAGE_KEY = "lifeos_workspace_v1";
+const STORAGE_KEY = "lifeos_workspace_v2";
 
 interface LifeOSContextValue {
   state: LifeOSState;
