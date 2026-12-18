@@ -1,6 +1,9 @@
+import base64
+import json
 from datetime import date, datetime, timezone
-from typing import Any
+from typing import Any, Optional
 
+import httpx
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -8,6 +11,9 @@ from app.core.config import get_settings
 from app.models import Event, Habit, Task, Transaction
 
 settings = get_settings()
+
+GEMINI_MODEL = "gemini-2.0-flash"
+GEMINI_API_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 
 
 def build_user_context_summary(db: Session, user_id: str) -> dict[str, Any]:
@@ -57,9 +63,51 @@ def build_user_context_summary(db: Session, user_id: str) -> dict[str, Any]:
     }
 
 
+async def _call_gemini(parts: list[dict[str, Any]], system_instruction: Optional[str] = None) -> Optional[str]:
+    api_key = settings.GEMINI_API_KEY.strip()
+    if not api_key:
+        return None
+
+    payload: dict[str, Any] = {
+        "contents": [{"role": "user", "parts": parts}],
+    }
+    if system_instruction:
+        payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(
+                GEMINI_API_URL,
+                params={"key": api_key},
+                json=payload,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                return None
+            content_parts = candidates[0].get("content", {}).get("parts") or []
+            texts = [p.get("text", "") for p in content_parts if p.get("text")]
+            return "\n".join(texts).strip() or None
+    except Exception:
+        return None
+
+
 async def generate_ai_reply(db: Session, user_id: str, prompt: str) -> tuple[str, list[dict[str, Any]]]:
-    """Context-aware AI assistant. Uses Gemini/OpenAI when configured, else grounded local synthesis."""
+    """Context-aware AI assistant. Uses Gemini when GEMINI_API_KEY is configured, else local synthesis."""
     ctx = build_user_context_summary(db, user_id)
+
+    if settings.GEMINI_API_KEY.strip():
+        system_prompt = (
+            "You are LifeAI, a concise, helpful personal operating system assistant inside LifeOS. "
+            "Use the user's real context JSON below to give practical, grounded answers. "
+            "Never invent tasks, events, or transactions that are not in the context.\n\n"
+            f"USER_CONTEXT:\n{json.dumps(ctx, indent=2)}"
+        )
+        reply_text = await _call_gemini([{"text": prompt}], system_instruction=system_prompt)
+        if reply_text:
+            return reply_text, [{"tool": "gemini", "model": GEMINI_MODEL, "status": "ok"}]
+
     lower = prompt.lower()
 
     if "spend" in lower or "money" in lower or "budget" in lower or "expense" in lower:
@@ -100,24 +148,68 @@ async def generate_ai_reply(db: Session, user_id: str, prompt: str) -> tuple[str
         f"I have context on your **{ctx['open_task_count']}** open tasks, "
         f"**{len(ctx['upcoming_events'])}** upcoming events, and **{ctx['habit_count']}** active habits. "
         "Ask me to plan your day, summarize your upcoming schedule, or analyze this month's spending."
-        + ("" if (settings.GEMINI_API_KEY or settings.OPENAI_API_KEY) else "\n\n_(Connect `GEMINI_API_KEY` or `OPENAI_API_KEY` on the backend to enable live LLM responses.)_"),
+        + ("" if (settings.GEMINI_API_KEY or settings.OPENAI_API_KEY) else "\n\n_(Set `GEMINI_API_KEY` in `backend/.env` to enable live Gemini responses.)_"),
         [],
     )
 
 
-def extract_event_from_image_bytes(filename: str, content_type: str, size_bytes: int) -> dict[str, Any]:
+async def extract_event_from_image_bytes(
+    filename: str,
+    content_type: str,
+    size_bytes: int,
+    image_bytes: Optional[bytes] = None,
+) -> dict[str, Any]:
     """SnapPlan extraction contract.
 
-    IMPORTANT: Never invent missing dates or times. When no vision API key is
-    configured, return an explicit low-confidence skeleton flagging missing fields.
+    IMPORTANT: Never invent missing dates or times. Uses Gemini Vision when
+    GEMINI_API_KEY is configured and image bytes are provided; otherwise returns
+    an explicit low-confidence skeleton flagging missing fields.
     """
+    if settings.GEMINI_API_KEY.strip() and image_bytes:
+        b64 = base64.b64encode(image_bytes).decode("ascii")
+        instruction = (
+            "Extract calendar event details from this screenshot. "
+            "IMPORTANT: Never invent or guess missing dates, times, or locations. "
+            "If a field is not clearly visible, return null for it and include its name in missing_fields. "
+            "Respond ONLY with valid JSON matching this schema:\n"
+            '{"title": string|null, "date": "YYYY-MM-DD"|null, "start_time": "HH:MM"|null, '
+            '"end_time": "HH:MM"|null, "location": string|null, "description": string|null, '
+            '"confidence": number (0.0 to 1.0), "missing_fields": string[], "raw_text": string}'
+        )
+        raw = await _call_gemini(
+            [
+                {"text": instruction},
+                {"inlineData": {"mimeType": content_type, "data": b64}},
+            ]
+        )
+        if raw:
+            cleaned = raw.strip()
+            if cleaned.startswith("```"):
+                cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            try:
+                parsed = json.loads(cleaned)
+                return {
+                    "title": parsed.get("title"),
+                    "date": parsed.get("date"),
+                    "start_time": parsed.get("start_time"),
+                    "end_time": parsed.get("end_time"),
+                    "location": parsed.get("location"),
+                    "description": parsed.get("description"),
+                    "confidence": float(parsed.get("confidence") or 0.0),
+                    "missing_fields": list(parsed.get("missing_fields") or []),
+                    "conflicts": [],
+                    "raw_text": str(parsed.get("raw_text") or ""),
+                }
+            except (ValueError, TypeError):
+                pass
+
     return {
         "title": None,
         "date": None,
         "start_time": None,
         "end_time": None,
         "location": None,
-        "description": f"Uploaded {filename} ({content_type}, {size_bytes} bytes). Connect GEMINI_API_KEY or OPENAI_API_KEY to enable live OCR & vision extraction.",
+        "description": f"Uploaded {filename} ({content_type}, {size_bytes} bytes). Set GEMINI_API_KEY in backend/.env to enable live OCR & vision extraction.",
         "confidence": 0.0,
         "missing_fields": ["title", "date", "start_time", "end_time", "location"],
         "conflicts": [],

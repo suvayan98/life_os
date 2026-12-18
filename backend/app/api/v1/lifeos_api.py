@@ -334,10 +334,11 @@ async def snapplan_extract(
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Please upload a PNG, JPEG, or WebP image.")
     content = await file.read()
-    extracted = extract_event_from_image_bytes(
+    extracted = await extract_event_from_image_bytes(
         filename=file.filename or "screenshot.png",
         content_type=file.content_type,
         size_bytes=len(content),
+        image_bytes=content,
     )
     return SnapPlanExtraction(**extracted)
 
